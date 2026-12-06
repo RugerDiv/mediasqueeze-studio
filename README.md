@@ -29,7 +29,7 @@ Encoding is CPU- and memory-intensive, especially for large files. Lossy setting
 
 ## Prompts
 
-See the project-specific [maintenance prompt](./PROMPT.md) and the [Ruger Prompt Collections index](https://github.com/RugerDiv/ruger-prompts-index).
+See the project-specific [maintenance prompt](./PROMPT.md) and the [Prompt Collections index](https://github.com/RugerDiv/prompt-collections).
 
 ## License
 
