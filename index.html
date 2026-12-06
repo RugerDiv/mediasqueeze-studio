@@ -1,0 +1,969 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MediaSqueeze Studio — Client-Side MP4 &amp; MP3 Compressor + Video Utilities</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            display: ['Space Grotesk', 'Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/umd/ffmpeg.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@ffmpeg/util@0.12.1/dist/umd/index.min.js"></script>
+  <style>
+    body {
+      background-color: #020617;
+      background-image:
+        radial-gradient(60% 40% at 85% 5%, rgba(99, 102, 241, 0.14) 0%, transparent 70%),
+        radial-gradient(50% 35% at 10% 90%, rgba(16, 185, 129, 0.10) 0%, transparent 70%);
+    }
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-runnable-track {
+      height: 6px;
+      border-radius: 9999px;
+      background: #1e293b;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 9999px;
+      background: #818cf8;
+      border: 2px solid #0f172a;
+      margin-top: -6px;
+      box-shadow: 0 0 12px rgba(99, 102, 241, 0.55);
+      transition: transform 0.15s ease, background-color 0.15s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+      background: #a5b4fc;
+    }
+    .custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
+    .custom-scrollbar::-webkit-scrollbar-track { background: #0f172a; }
+    .custom-scrollbar::-webkit-scrollbar-thumb { background: #334155; border-radius: 999px; }
+    @keyframes fadeSlide {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-in { animation: fadeSlide 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+  </style>
+</head>
+<body class="text-slate-100 min-h-screen flex flex-col antialiased selection:bg-indigo-500/30 selection:text-indigo-200">
+  <header class="sticky top-0 z-30 border-b border-slate-800/80 bg-slate-950/80 backdrop-blur-xl">
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 via-violet-500 to-emerald-500 p-[2px] shadow-lg shadow-indigo-500/25">
+          <div class="w-full h-full rounded-[10px] bg-slate-950 flex items-center justify-center">
+            <svg class="w-5 h-5 text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.1">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+            </svg>
+          </div>
+        </div>
+        <div>
+          <h1 class="font-display font-bold text-base sm:text-lg tracking-tight text-white leading-none">MediaSqueeze Studio</h1>
+          <p class="text-[11px] text-slate-400 mt-0.5">Client-Side MP4 / MP3 Compressor &amp; Video Utilities</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <span id="engineStatusPill" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-[11px] font-mono font-semibold text-emerald-300">
+          <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+          100% LOCAL · ZERO UPLOAD
+        </span>
+      </div>
+    </div>
+  </header>
+
+  <main class="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-6">
+    <div id="errorBanner" class="hidden rounded-2xl border border-rose-500/40 bg-rose-950/50 p-4 flex items-start justify-between gap-4 animate-in">
+      <div class="flex items-start gap-3">
+        <svg class="w-5 h-5 text-rose-400 shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+        </svg>
+        <div>
+          <h3 id="errorTitle" class="text-sm font-semibold text-rose-200">Error</h3>
+          <p id="errorMessage" class="text-xs text-rose-300/90 mt-0.5 leading-relaxed"></p>
+        </div>
+      </div>
+      <button id="dismissErrorBtn" type="button" class="text-rose-300 hover:text-white p-1">
+        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+      </button>
+    </div>
+
+    <section id="dropzoneSection" class="animate-in">
+      <label id="dropzone" for="fileInput" tabindex="0" role="button" aria-label="Select or drop MP4, MOV, WebM, MP3, WAV, or M4A file"
+             class="block group relative rounded-3xl border-2 border-dashed border-slate-700/80 hover:border-indigo-500/80 bg-slate-900/55 hover:bg-slate-900/90 transition-all duration-300 p-8 sm:p-12 text-center cursor-pointer shadow-xl overflow-hidden">
+        <div aria-hidden="true" class="absolute inset-0 bg-gradient-to-br from-indigo-500/5 to-emerald-500/5 opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none"></div>
+        <input id="fileInput" type="file" class="sr-only" />
+
+        <div class="mx-auto w-20 h-20 rounded-2xl bg-slate-800/90 group-hover:bg-indigo-500/20 border border-slate-700 group-hover:border-indigo-500/40 flex items-center justify-center transition-all duration-300 mb-6 shadow-inner group-hover:-translate-y-1">
+          <svg class="w-10 h-10 text-indigo-400 group-hover:scale-110 transition-transform duration-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M7 4v16M17 4v16M3 8h4m10 0h4M3 12h18M3 16h4m10 0h4M4 20h16a1 1 0 001-1V5a1 1 0 00-1-1H4a1 1 0 00-1 1v14a1 1 0 001 1z" />
+          </svg>
+        </div>
+
+        <h2 class="font-display text-xl sm:text-2xl font-bold text-white tracking-tight">
+          Drop your video or audio here, or <span class="text-indigo-400 underline decoration-indigo-500/50 underline-offset-4 group-hover:text-indigo-300">browse device</span>
+        </h2>
+        <p class="text-sm text-slate-400 max-w-xl mx-auto mt-3 leading-relaxed">
+          Compress <strong class="text-slate-200">MP4 / MOV / WebM</strong> &amp; <strong class="text-slate-200">MP3 / WAV / M4A</strong>, extract audio, trim clips, make GIFs, mute, rotate, change speed, or grab PNG frames — 100% locally via WebAssembly.
+        </p>
+
+        <div class="flex flex-wrap items-center justify-center gap-2 mt-7">
+          <span class="px-3 py-1 rounded-xl bg-indigo-500/15 border border-indigo-500/30 text-[11px] font-mono font-semibold text-indigo-300">MP4 / MOV / WEBM</span>
+          <span class="px-3 py-1 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-[11px] font-mono font-semibold text-emerald-300">MP3 / WAV / M4A / OGG</span>
+          <span class="px-3 py-1 rounded-xl bg-violet-500/15 border border-violet-500/30 text-[11px] font-mono font-semibold text-violet-300">GIF MAKER</span>
+          <span class="px-3 py-1 rounded-xl bg-amber-500/15 border border-amber-500/30 text-[11px] font-mono font-semibold text-amber-300">TRIM · MUTE · ROTATE · SNAP</span>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-center gap-3 mt-7 pt-6 border-t border-slate-800/70">
+          <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800/80 border border-slate-700/70 text-xs font-medium text-slate-300">
+            <svg class="w-3.5 h-3.5 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
+            Zero Watermarks
+          </span>
+          <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800/80 border border-slate-700/70 text-xs font-medium text-slate-300">
+            <svg class="w-3.5 h-3.5 text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+            Never Leaves Device
+          </span>
+        </div>
+      </label>
+    </section>
+
+    <section id="workspaceSection" class="hidden space-y-6 animate-in">
+      <div class="rounded-2xl bg-slate-900 border border-slate-800 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xl">
+        <div class="flex items-center gap-3.5 min-w-0 flex-1">
+          <div id="fileTypeBadge" class="w-14 h-14 rounded-xl border flex items-center justify-center shrink-0 font-mono font-bold text-xs">MP4</div>
+          <div class="min-w-0 flex-1">
+            <h3 id="fileNameDisplay" class="font-semibold text-white text-sm sm:text-base truncate"></h3>
+            <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1 mt-1 text-xs font-mono text-slate-400">
+              <span id="fileSizeDisplay" class="text-slate-200 font-semibold">0 MB</span>
+              <span class="text-slate-600">•</span>
+              <span id="fileMetaDisplay" class="text-indigo-300">Reading metadata...</span>
+              <span class="text-slate-600">•</span>
+              <span class="text-emerald-400">FFmpeg WASM</span>
+            </div>
+          </div>
+        </div>
+        <button id="changeFileBtn" type="button" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition-colors shrink-0">
+          Change File
+        </button>
+      </div>
+
+      <div class="rounded-2xl bg-slate-900/90 border border-slate-800 p-4 sm:p-5 shadow-xl space-y-4">
+        <div class="flex items-center justify-between gap-3">
+          <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Live Preview &amp; Timeline</span>
+          <div id="videoQuickSnapBar" class="hidden flex items-center gap-2">
+            <button id="snapFrameBtn" type="button" class="px-3 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-300 text-xs font-semibold transition-colors">
+              Grab PNG Frame
+            </button>
+          </div>
+        </div>
+        <div id="videoPreviewWrap" class="hidden rounded-xl overflow-hidden bg-black border border-slate-800 flex items-center justify-center max-h-[340px]">
+          <video id="previewVideo" controls playsinline class="max-h-[340px] w-full object-contain"></video>
+        </div>
+        <div id="audioPreviewWrap" class="hidden rounded-xl bg-slate-950 border border-slate-800 p-4">
+          <audio id="previewAudio" controls class="w-full"></audio>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end pt-1">
+          <div>
+            <label for="trimStartInput" class="text-[11px] font-mono text-slate-400 block mb-1">Trim Start (sec)</label>
+            <div class="flex gap-1.5">
+              <input id="trimStartInput" type="number" min="0" step="0.1" value="0" class="w-full rounded-lg bg-slate-950 border border-slate-700 text-slate-200 text-xs font-mono px-3 py-2 focus:outline-none focus:border-indigo-500" />
+              <button id="setStartNowBtn" type="button" class="px-2.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-mono text-indigo-300 shrink-0">Now</button>
+            </div>
+          </div>
+          <div>
+            <label for="trimEndInput" class="text-[11px] font-mono text-slate-400 block mb-1">Trim End (sec, 0 = full)</label>
+            <div class="flex gap-1.5">
+              <input id="trimEndInput" type="number" min="0" step="0.1" value="0" class="w-full rounded-lg bg-slate-950 border border-slate-700 text-slate-200 text-xs font-mono px-3 py-2 focus:outline-none focus:border-indigo-500" />
+              <button id="setEndNowBtn" type="button" class="px-2.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-mono text-indigo-300 shrink-0">Now</button>
+            </div>
+          </div>
+          <div class="text-right">
+            <span id="trimSummaryLabel" class="inline-block text-xs font-mono text-slate-400 bg-slate-950 border border-slate-800 px-3 py-2 rounded-lg">Full duration</span>
+          </div>
+        </div>
+      </div>
+
+      <div id="controlsCard" class="rounded-2xl bg-slate-900 border border-slate-800 p-5 sm:p-6 shadow-xl space-y-6">
+        <div id="videoToolTabs" class="hidden flex flex-wrap gap-2">
+          <button type="button" data-vtool="compress" class="vtool-tab px-4 py-2 rounded-xl text-xs font-semibold transition-all">Compress MP4</button>
+          <button type="button" data-vtool="extract" class="vtool-tab px-4 py-2 rounded-xl text-xs font-semibold transition-all">Extract MP3 / Audio</button>
+          <button type="button" data-vtool="trim" class="vtool-tab px-4 py-2 rounded-xl text-xs font-semibold transition-all">Fast Trim / Cut</button>
+          <button type="button" data-vtool="gif" class="vtool-tab px-4 py-2 rounded-xl text-xs font-semibold transition-all">Video → GIF</button>
+          <button type="button" data-vtool="utility" class="vtool-tab px-4 py-2 rounded-xl text-xs font-semibold transition-all">Mute / Rotate / Speed</button>
+        </div>
+
+        <div id="vCompressPanel" class="hidden space-y-5">
+          <div id="videoPresetGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"></div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 p-4 rounded-xl bg-slate-950/60 border border-slate-800">
+            <div>
+              <label for="vResSelect" class="text-xs font-medium text-slate-300 block mb-1.5">Max Resolution</label>
+              <select id="vResSelect" class="w-full rounded-lg bg-slate-900 border border-slate-700 text-slate-200 text-sm px-3 py-2 focus:outline-none focus:border-indigo-500">
+                <option value="0">Original</option>
+                <option value="1080">1080p (Full HD)</option>
+                <option value="720" selected>720p (HD · Small)</option>
+                <option value="480">480p (Compact)</option>
+                <option value="360">360p (Ultra Small)</option>
+              </select>
+            </div>
+            <div>
+              <label for="vFpsSelect" class="text-xs font-medium text-slate-300 block mb-1.5">Frame Rate</label>
+              <select id="vFpsSelect" class="w-full rounded-lg bg-slate-900 border border-slate-700 text-slate-200 text-sm px-3 py-2 focus:outline-none focus:border-indigo-500">
+                <option value="0">Original FPS</option>
+                <option value="60">60 fps</option>
+                <option value="30" selected>30 fps</option>
+                <option value="24">24 fps (Cinematic)</option>
+              </select>
+            </div>
+            <div>
+              <label for="vAudioSelect" class="text-xs font-medium text-slate-300 block mb-1.5">Audio Track</label>
+              <select id="vAudioSelect" class="w-full rounded-lg bg-slate-900 border border-slate-700 text-slate-200 text-sm px-3 py-2 focus:outline-none focus:border-indigo-500">
+                <option value="128k" selected>128 kbps AAC</option>
+                <option value="96k">96 kbps AAC</option>
+                <option value="64k">64 kbps (Voice)</option>
+                <option value="mute">Mute (Remove Audio)</option>
+              </select>
+            </div>
+          </div>
+          <div class="p-4 rounded-xl bg-slate-950/60 border border-slate-800 space-y-2">
+            <div class="flex items-center justify-between text-xs">
+              <label for="vCrfSlider" class="font-medium text-slate-300">Compression Strength (CRF — higher = smaller file)</label>
+              <span id="vCrfLabel" class="font-mono font-semibold text-indigo-300 bg-indigo-500/10 px-2 py-0.5 rounded">CRF 28</span>
+            </div>
+            <input id="vCrfSlider" type="range" min="18" max="40" step="1" value="28" class="w-full" />
+            <div class="flex justify-between text-[11px] text-slate-500 font-mono">
+              <span>18 (Near Lossless)</span>
+              <span>28 (Balanced)</span>
+              <span>40 (Smallest)</span>
+            </div>
+          </div>
+        </div>
+
+        <div id="vExtractPanel" class="hidden space-y-4 p-4 rounded-xl bg-slate-950/60 border border-slate-800">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <label for="extractFmtSelect" class="text-xs font-medium text-slate-300 block mb-1.5">Audio Format</label>
+              <select id="extractFmtSelect" class="w-full rounded-lg bg-slate-900 border border-slate-700 text-slate-200 text-sm px-3 py-2">
+                <option value="mp3" selected>MP3 (Universal)</option>
+                <option value="m4a">M4A (AAC · iPhone)</option>
+                <option value="wav">WAV (Lossless)</option>
+                <option value="ogg">OGG (Web)</option>
+              </select>
+            </div>
+            <div>
+              <label for="extractBitrateSelect" class="text-xs font-medium text-slate-300 block mb-1.5">Bitrate</label>
+              <select id="extractBitrateSelect" class="w-full rounded-lg bg-slate-900 border border-slate-700 text-slate-200 text-sm px-3 py-2">
+                <option value="64k">64 kbps (Ultra Small)</option>
+                <option value="96k">96 kbps (Voice)</option>
+                <option value="128k">128 kbps (Standard)</option>
+                <option value="192k" selected>192 kbps (High)</option>
+                <option value="320k">320 kbps (Studio)</option>
+              </select>
+            </div>
+            <div>
+              <label for="extractChanSelect" class="text-xs font-medium text-slate-300 block mb-1.5">Channels</label>
+              <select id="extractChanSelect" class="w-full rounded-lg bg-slate-900 border border-slate-700 text-slate-200 text-sm px-3 py-2">
+                <option value="2" selected>Stereo</option>
+                <option value="1">Mono (Half Size)</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div id="vTrimPanel" class="hidden space-y-4 p-4 rounded-xl bg-slate-950/60 border border-slate-800">
+          <p class="text-xs text-slate-300 leading-relaxed">
+            Set your <strong class="text-white">Trim Start</strong> and <strong class="text-white">Trim End</strong> in the timeline bar above (or scrub the video and hit <span class="font-mono text-indigo-300">Now</span>).
+          </p>
+          <label class="flex items-center justify-between p-3.5 rounded-xl bg-slate-900 border border-slate-800 cursor-pointer">
+            <div>
+              <span class="text-sm font-medium text-slate-200 block">Instant Lossless Stream Copy</span>
+              <span class="text-[11px] text-slate-400">Zero quality loss, cuts in ~1 second (snaps to nearest keyframe)</span>
+            </div>
+            <input id="trimCopyToggle" type="checkbox" checked class="w-5 h-5 accent-indigo-500" />
+          </label>
+        </div>
+
+        <div id="vGifPanel" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 rounded-xl bg-slate-950/60 border border-slate-800">
+          <div>
+            <label for="gifWidthSelect" class="text-xs font-medium text-slate-300 block mb-1.5">GIF Width</label>
+            <select id="gifWidthSelect" class="w-full rounded-lg bg-slate-900 border border-slate-700 text-slate-200 text-sm px-3 py-2">
+              <option value="360">360 px (Compact)</option>
+              <option value="480" selected>480 px (Balanced)</option>
+              <option value="640">640 px (Sharp)</option>
+            </select>
+          </div>
+          <div>
+            <label for="gifFpsSelect" class="text-xs font-medium text-slate-300 block mb-1.5">GIF Frame Rate</label>
+            <select id="gifFpsSelect" class="w-full rounded-lg bg-slate-900 border border-slate-700 text-slate-200 text-sm px-3 py-2">
+              <option value="10">10 fps (Smallest)</option>
+              <option value="12" selected>12 fps (Smooth)</option>
+              <option value="15">15 fps (Fluid)</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="vUtilityPanel" class="hidden grid grid-cols-1 sm:grid-cols-3 gap-4 p-4 rounded-xl bg-slate-950/60 border border-slate-800">
+          <div>
+            <label for="utilActionSelect" class="text-xs font-medium text-slate-300 block mb-1.5">Utility Action</label>
+            <select id="utilActionSelect" class="w-full rounded-lg bg-slate-900 border border-slate-700 text-slate-200 text-sm px-3 py-2">
+              <option value="mute" selected>Mute (Strip Audio · Instant)</option>
+              <option value="rot90">Rotate 90° Clockwise</option>
+              <option value="rot270">Rotate 90° Counter-CW</option>
+              <option value="rot180">Rotate 180°</option>
+              <option value="hflip">Mirror Horizontal</option>
+              <option value="speed">Change Playback Speed</option>
+            </select>
+          </div>
+          <div id="utilSpeedWrap" class="hidden">
+            <label for="utilSpeedSelect" class="text-xs font-medium text-slate-300 block mb-1.5">Playback Speed</label>
+            <select id="utilSpeedSelect" class="w-full rounded-lg bg-slate-900 border border-slate-700 text-slate-200 text-sm px-3 py-2">
+              <option value="0.5">0.5× (Slow-Mo)</option>
+              <option value="1.25">1.25×</option>
+              <option value="1.5" selected>1.5×</option>
+              <option value="2.0">2.0× (Fast)</option>
+            </select>
+          </div>
+          <div class="flex items-end">
+            <p class="text-[11px] text-slate-400 leading-relaxed">Mute uses lossless stream copy. Rotate, Mirror &amp; Speed re-encode cleanly to H.264 MP4.</p>
+          </div>
+        </div>
+
+        <div id="audioPanel" class="hidden space-y-5">
+          <div id="audioPresetGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"></div>
+          <div class="grid grid-cols-1 sm:grid-cols-4 gap-4 p-4 rounded-xl bg-slate-950/60 border border-slate-800">
+            <div>
+              <label for="aFmtSelect" class="text-xs font-medium text-slate-300 block mb-1.5">Output Format</label>
+              <select id="aFmtSelect" class="w-full rounded-lg bg-slate-900 border border-slate-700 text-slate-200 text-sm px-3 py-2">
+                <option value="mp3" selected>MP3</option>
+                <option value="m4a">M4A (AAC)</option>
+                <option value="ogg">OGG</option>
+                <option value="wav">WAV (Lossless)</option>
+              </select>
+            </div>
+            <div>
+              <label for="aBitrateSelect" class="text-xs font-medium text-slate-300 block mb-1.5">Bitrate</label>
+              <select id="aBitrateSelect" class="w-full rounded-lg bg-slate-900 border border-slate-700 text-slate-200 text-sm px-3 py-2">
+                <option value="64k">64 kbps (Ultra Small)</option>
+                <option value="96k">96 kbps (Voice)</option>
+                <option value="128k" selected>128 kbps (Balanced)</option>
+                <option value="192k">192 kbps (High)</option>
+                <option value="320k">320 kbps (Studio)</option>
+              </select>
+            </div>
+            <div>
+              <label for="aChanSelect" class="text-xs font-medium text-slate-300 block mb-1.5">Channels</label>
+              <select id="aChanSelect" class="w-full rounded-lg bg-slate-900 border border-slate-700 text-slate-200 text-sm px-3 py-2">
+                <option value="2" selected>Stereo</option>
+                <option value="1">Mono (Smaller)</option>
+              </select>
+            </div>
+            <div>
+              <label for="aGainSelect" class="text-xs font-medium text-slate-300 block mb-1.5">Volume / Normalize</label>
+              <select id="aGainSelect" class="w-full rounded-lg bg-slate-900 border border-slate-700 text-slate-200 text-sm px-3 py-2">
+                <option value="none" selected>Original Volume</option>
+                <option value="loudnorm">Auto Loudness Normalize</option>
+                <option value="+6dB">Boost +6 dB</option>
+                <option value="+10dB">Boost +10 dB</option>
+                <option value="-6dB">Lower -6 dB</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2 border-t border-slate-800/80">
+          <div class="text-xs font-mono text-slate-400">
+            Active Mode: <span id="activeModeLabel" class="text-indigo-300 font-semibold">--</span>
+          </div>
+          <button id="processBtn" type="button" class="w-full sm:w-auto px-7 py-3.5 rounded-xl bg-gradient-to-r from-indigo-600 via-violet-600 to-emerald-600 hover:brightness-110 active:scale-[0.98] text-white font-semibold text-sm shadow-lg shadow-indigo-500/25 transition-all">
+            <span id="processBtnText">Run Studio Engine</span>
+          </button>
+        </div>
+      </div>
+
+      <div id="progressCard" class="hidden rounded-2xl bg-slate-900 border border-slate-800 p-6 shadow-xl space-y-5 animate-in">
+        <div class="flex items-center justify-between gap-4">
+          <div>
+            <h3 id="progressTitle" class="font-display font-bold text-lg text-white">Initializing Local Engine...</h3>
+            <p id="progressSub" class="text-xs text-slate-400 mt-0.5">First run downloads FFmpeg WebAssembly (~31 MB, cached locally)</p>
+          </div>
+          <span id="progressPct" class="font-mono font-bold text-2xl text-emerald-400">0%</span>
+        </div>
+        <div class="w-full h-3 rounded-full bg-slate-800 overflow-hidden">
+          <div id="progressBar" class="h-full rounded-full bg-gradient-to-r from-indigo-500 via-violet-500 to-emerald-400 transition-all duration-150" style="width: 0%"></div>
+        </div>
+        <div class="flex items-center justify-between text-xs font-mono text-slate-400">
+          <span id="progressElapsed">Elapsed: 0.0s</span>
+          <span id="progressLogLine" class="truncate max-w-md text-slate-500"></span>
+        </div>
+      </div>
+
+      <div id="resultCard" class="hidden rounded-2xl bg-slate-900 border border-emerald-500/30 p-6 shadow-xl space-y-6 animate-in">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h3 class="font-display font-bold text-xl text-white">Processing Complete</h3>
+            <p id="resultDuration" class="text-xs text-slate-400 mt-1">Completed locally in 0.0s</p>
+          </div>
+          <span id="savedBadge" class="self-start sm:self-center px-4 py-2 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 font-mono font-bold text-sm"></span>
+        </div>
+
+        <div class="grid grid-cols-2 gap-4">
+          <div class="p-4 rounded-xl bg-slate-950/70 border border-slate-800">
+            <span class="text-[11px] font-mono uppercase text-slate-500 block">Original</span>
+            <span id="resOrigSize" class="font-mono font-bold text-xl text-slate-300 mt-1 block">0 MB</span>
+          </div>
+          <div class="p-4 rounded-xl bg-slate-950/70 border border-emerald-500/30">
+            <span class="text-[11px] font-mono uppercase text-emerald-400 block">Output</span>
+            <span id="resOutSize" class="font-mono font-bold text-xl text-emerald-300 mt-1 block">0 MB</span>
+          </div>
+        </div>
+
+        <div id="resultMediaPreview" class="rounded-xl overflow-hidden bg-black/70 border border-slate-800 p-3 flex items-center justify-center"></div>
+
+        <div class="flex flex-wrap items-center gap-3">
+          <a id="downloadBtn" href="#" download class="flex-1 sm:flex-none text-center px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm shadow-lg shadow-emerald-500/20 transition-colors">
+            Download Output
+          </a>
+          <button id="reprocessBtn" type="button" class="px-5 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-semibold text-sm transition-colors">
+            Adjust Settings
+          </button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="border-t border-slate-800/70 py-5 text-center text-xs text-slate-500">
+    MediaSqueeze Studio · Built by Ruger · 100% Client-Side WebAssembly Engine
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const CORE_BASE = 'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/esm';
+      const FFMPEG_BASE = 'https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/umd';
+
+      const VIDEO_PRESETS = [
+        { key: 'extreme', name: 'Extreme Small', badge: 'Tiny', cls: 'bg-emerald-500/15 text-emerald-300', sub: '480p • 24fps • CRF 34', res: '480', fps: '24', crf: 34, audio: '64k' },
+        { key: 'balanced', name: 'Balanced HD', badge: 'Best', cls: 'bg-indigo-500/25 text-indigo-200', sub: '720p • 30fps • CRF 28', res: '720', fps: '30', crf: 28, audio: '128k' },
+        { key: 'crisp', name: 'Crisp 1080p', badge: 'Sharp', cls: 'bg-slate-800 text-slate-300', sub: '1080p • 30fps • CRF 23', res: '1080', fps: '30', crf: 23, audio: '128k' },
+        { key: 'discord', name: 'Chat / <10MB', badge: 'Share', cls: 'bg-violet-500/20 text-violet-300', sub: '480p • 30fps • CRF 32', res: '480', fps: '30', crf: 32, audio: '96k' }
+      ];
+
+      const AUDIO_PRESETS = [
+        { key: 'tiny', name: 'Ultra Small', badge: 'Smallest', cls: 'bg-emerald-500/15 text-emerald-300', sub: 'MP3 • 64k • Mono', fmt: 'mp3', bitrate: '64k', chan: '1' },
+        { key: 'voice', name: 'Voice / Podcast', badge: 'Clean', cls: 'bg-sky-500/15 text-sky-300', sub: 'MP3 • 96k • Mono', fmt: 'mp3', bitrate: '96k', chan: '1' },
+        { key: 'balanced', name: 'Balanced Music', badge: 'Best', cls: 'bg-indigo-500/25 text-indigo-200', sub: 'MP3 • 128k • Stereo', fmt: 'mp3', bitrate: '128k', chan: '2' },
+        { key: 'studio', name: 'High Fidelity', badge: 'Crisp', cls: 'bg-slate-800 text-slate-300', sub: 'MP3 • 192k • Stereo', fmt: 'mp3', bitrate: '192k', chan: '2' }
+      ];
+
+      const state = {
+        file: null,
+        kind: null,
+        duration: 0,
+        vtool: 'compress',
+        vPreset: 'balanced',
+        aPreset: 'balanced',
+        ffmpeg: null,
+        ffmpegLoaded: false,
+        busy: false,
+        srcUrl: null,
+        outUrl: null
+      };
+
+      const $ = (id) => document.getElementById(id);
+      const els = {
+        errorBanner: $('errorBanner'), errorTitle: $('errorTitle'), errorMessage: $('errorMessage'), dismissErrorBtn: $('dismissErrorBtn'),
+        dropzoneSection: $('dropzoneSection'), dropzone: $('dropzone'), fileInput: $('fileInput'),
+        workspaceSection: $('workspaceSection'), fileTypeBadge: $('fileTypeBadge'), fileNameDisplay: $('fileNameDisplay'),
+        fileSizeDisplay: $('fileSizeDisplay'), fileMetaDisplay: $('fileMetaDisplay'), changeFileBtn: $('changeFileBtn'),
+        videoQuickSnapBar: $('videoQuickSnapBar'), snapFrameBtn: $('snapFrameBtn'),
+        videoPreviewWrap: $('videoPreviewWrap'), previewVideo: $('previewVideo'),
+        audioPreviewWrap: $('audioPreviewWrap'), previewAudio: $('previewAudio'),
+        trimStartInput: $('trimStartInput'), trimEndInput: $('trimEndInput'), setStartNowBtn: $('setStartNowBtn'), setEndNowBtn: $('setEndNowBtn'), trimSummaryLabel: $('trimSummaryLabel'),
+        controlsCard: $('controlsCard'), videoToolTabs: $('videoToolTabs'),
+        vCompressPanel: $('vCompressPanel'), videoPresetGrid: $('videoPresetGrid'), vResSelect: $('vResSelect'), vFpsSelect: $('vFpsSelect'), vAudioSelect: $('vAudioSelect'), vCrfSlider: $('vCrfSlider'), vCrfLabel: $('vCrfLabel'),
+        vExtractPanel: $('vExtractPanel'), extractFmtSelect: $('extractFmtSelect'), extractBitrateSelect: $('extractBitrateSelect'), extractChanSelect: $('extractChanSelect'),
+        vTrimPanel: $('vTrimPanel'), trimCopyToggle: $('trimCopyToggle'),
+        vGifPanel: $('vGifPanel'), gifWidthSelect: $('gifWidthSelect'), gifFpsSelect: $('gifFpsSelect'),
+        vUtilityPanel: $('vUtilityPanel'), utilActionSelect: $('utilActionSelect'), utilSpeedWrap: $('utilSpeedWrap'), utilSpeedSelect: $('utilSpeedSelect'),
+        audioPanel: $('audioPanel'), audioPresetGrid: $('audioPresetGrid'), aFmtSelect: $('aFmtSelect'), aBitrateSelect: $('aBitrateSelect'), aChanSelect: $('aChanSelect'), aGainSelect: $('aGainSelect'),
+        activeModeLabel: $('activeModeLabel'), processBtn: $('processBtn'), processBtnText: $('processBtnText'),
+        progressCard: $('progressCard'), progressTitle: $('progressTitle'), progressSub: $('progressSub'), progressPct: $('progressPct'), progressBar: $('progressBar'), progressElapsed: $('progressElapsed'), progressLogLine: $('progressLogLine'),
+        resultCard: $('resultCard'), resultDuration: $('resultDuration'), savedBadge: $('savedBadge'), resOrigSize: $('resOrigSize'), resOutSize: $('resOutSize'), resultMediaPreview: $('resultMediaPreview'), downloadBtn: $('downloadBtn'), reprocessBtn: $('reprocessBtn')
+      };
+
+      function formatBytes(b) {
+        if (!Number.isFinite(b) || b <= 0) return '0 B';
+        const u = ['B', 'KB', 'MB', 'GB'];
+        const i = Math.min(Math.floor(Math.log(b) / Math.log(1024)), u.length - 1);
+        return `${(b / Math.pow(1024, i)).toFixed(i >= 2 ? 2 : 1)} ${u[i]}`;
+      }
+      function formatTime(sec) {
+        if (!Number.isFinite(sec) || sec <= 0) return '0:00';
+        const m = Math.floor(sec / 60);
+        const s = Math.floor(sec % 60);
+        return `${m}:${String(s).padStart(2, '0')}`;
+      }
+      function showError(title, msg) {
+        els.errorTitle.textContent = title;
+        els.errorMessage.textContent = msg;
+        els.errorBanner.classList.remove('hidden');
+      }
+      function hideError() { els.errorBanner.classList.add('hidden'); }
+      els.dismissErrorBtn.addEventListener('click', hideError);
+
+      function detectKind(file) {
+        const t = (file.type || '').toLowerCase();
+        const n = file.name.toLowerCase();
+        if (t.startsWith('video/') || /\.(mp4|mov|webm|mkv|avi|m4v|3gp)$/i.test(n)) return 'video';
+        if (t.startsWith('audio/') || /\.(mp3|wav|m4a|aac|ogg|flac|opus|wma)$/i.test(n)) return 'audio';
+        return 'unknown';
+      }
+
+      function renderPresets() {
+        els.videoPresetGrid.innerHTML = VIDEO_PRESETS.map((p) => `
+          <button type="button" data-vp="${p.key}" class="vp-btn text-left p-3.5 rounded-xl border transition-all">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-bold text-sm text-white">${p.name}</span>
+              <span class="text-[10px] font-mono px-2 py-0.5 rounded ${p.cls}">${p.badge}</span>
+            </div>
+            <p class="text-[11px] font-mono text-slate-400 mt-1.5">${p.sub}</p>
+          </button>
+        `).join('');
+        els.videoPresetGrid.querySelectorAll('.vp-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const p = VIDEO_PRESETS.find((x) => x.key === btn.dataset.vp);
+            if (!p) return;
+            state.vPreset = p.key;
+            els.vResSelect.value = p.res;
+            els.vFpsSelect.value = p.fps;
+            els.vCrfSlider.value = String(p.crf);
+            els.vAudioSelect.value = p.audio;
+            updateUI();
+          });
+        });
+
+        els.audioPresetGrid.innerHTML = AUDIO_PRESETS.map((p) => `
+          <button type="button" data-ap="${p.key}" class="ap-btn text-left p-3.5 rounded-xl border transition-all">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-bold text-sm text-white">${p.name}</span>
+              <span class="text-[10px] font-mono px-2 py-0.5 rounded ${p.cls}">${p.badge}</span>
+            </div>
+            <p class="text-[11px] font-mono text-slate-400 mt-1.5">${p.sub}</p>
+          </button>
+        `).join('');
+        els.audioPresetGrid.querySelectorAll('.ap-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const p = AUDIO_PRESETS.find((x) => x.key === btn.dataset.ap);
+            if (!p) return;
+            state.aPreset = p.key;
+            els.aFmtSelect.value = p.fmt;
+            els.aBitrateSelect.value = p.bitrate;
+            els.aChanSelect.value = p.chan;
+            updateUI();
+          });
+        });
+      }
+
+      function updateTrimLabel() {
+        const s = Math.max(0, parseFloat(els.trimStartInput.value) || 0);
+        const e = Math.max(0, parseFloat(els.trimEndInput.value) || 0);
+        if (s > 0 || (e > 0 && e > s)) {
+          els.trimSummaryLabel.textContent = `Clip: ${s.toFixed(1)}s → ${e > 0 ? e.toFixed(1) + 's' : 'end'}`;
+        } else {
+          els.trimSummaryLabel.textContent = state.duration > 0 ? `Full (${formatTime(state.duration)})` : 'Full duration';
+        }
+      }
+
+      function updateUI() {
+        els.vCrfLabel.textContent = `CRF ${els.vCrfSlider.value}`;
+        els.utilSpeedWrap.classList.toggle('hidden', els.utilActionSelect.value !== 'speed');
+
+        els.videoToolTabs.classList.toggle('hidden', state.kind !== 'video');
+        els.audioPanel.classList.toggle('hidden', state.kind !== 'audio');
+
+        els.vCompressPanel.classList.toggle('hidden', !(state.kind === 'video' && state.vtool === 'compress'));
+        els.vExtractPanel.classList.toggle('hidden', !(state.kind === 'video' && state.vtool === 'extract'));
+        els.vTrimPanel.classList.toggle('hidden', !(state.kind === 'video' && state.vtool === 'trim'));
+        els.vGifPanel.classList.toggle('hidden', !(state.kind === 'video' && state.vtool === 'gif'));
+        els.vUtilityPanel.classList.toggle('hidden', !(state.kind === 'video' && state.vtool === 'utility'));
+
+        document.querySelectorAll('.vtool-tab').forEach((b) => {
+          const active = b.dataset.vtool === state.vtool;
+          b.className = active
+            ? 'vtool-tab px-4 py-2 rounded-xl text-xs font-semibold bg-indigo-600 text-white shadow-md shadow-indigo-500/25 transition-all'
+            : 'vtool-tab px-4 py-2 rounded-xl text-xs font-semibold bg-slate-950 border border-slate-800 text-slate-400 hover:text-white transition-all';
+        });
+
+        els.videoPresetGrid.querySelectorAll('.vp-btn').forEach((b) => {
+          b.className = b.dataset.vp === state.vPreset
+            ? 'vp-btn text-left p-3.5 rounded-xl border-2 border-indigo-500 bg-indigo-500/10 transition-all'
+            : 'vp-btn text-left p-3.5 rounded-xl border border-slate-800 bg-slate-950/60 hover:border-slate-600 transition-all';
+        });
+        els.audioPresetGrid.querySelectorAll('.ap-btn').forEach((b) => {
+          b.className = b.dataset.ap === state.aPreset
+            ? 'ap-btn text-left p-3.5 rounded-xl border-2 border-indigo-500 bg-indigo-500/10 transition-all'
+            : 'ap-btn text-left p-3.5 rounded-xl border border-slate-800 bg-slate-950/60 hover:border-slate-600 transition-all';
+        });
+
+        if (state.kind === 'video') {
+          const labels = {
+            compress: `MP4 Compress (${els.vResSelect.value === '0' ? 'Orig' : els.vResSelect.value + 'p'} • CRF ${els.vCrfSlider.value})`,
+            extract: `Extract ${els.extractFmtSelect.value.toUpperCase()} (${els.extractBitrateSelect.value})`,
+            trim: els.trimCopyToggle.checked ? 'Lossless Stream Trim' : 'Re-encoded Precise Trim',
+            gif: `Animated GIF (${els.gifWidthSelect.value}px • ${els.gifFpsSelect.value}fps)`,
+            utility: `Video Utility (${els.utilActionSelect.options[els.utilActionSelect.selectedIndex].text})`
+          };
+          els.activeModeLabel.textContent = labels[state.vtool];
+          const cta = { compress: 'Compress Video', extract: 'Extract Audio', trim: 'Cut & Export Clip', gif: 'Generate GIF', utility: 'Apply Video Utility' };
+          els.processBtnText.textContent = cta[state.vtool];
+        } else if (state.kind === 'audio') {
+          els.activeModeLabel.textContent = `Audio → ${els.aFmtSelect.value.toUpperCase()} (${els.aBitrateSelect.value} • ${els.aChanSelect.value === '1' ? 'Mono' : 'Stereo'})`;
+          els.processBtnText.textContent = 'Compress / Convert Audio';
+        }
+        updateTrimLabel();
+      }
+
+      document.querySelectorAll('.vtool-tab').forEach((b) => {
+        b.addEventListener('click', () => { state.vtool = b.dataset.vtool; updateUI(); });
+      });
+      [els.vResSelect, els.vFpsSelect, els.vAudioSelect, els.vCrfSlider].forEach((el) => {
+        el.addEventListener('input', () => { state.vPreset = 'custom'; updateUI(); });
+      });
+      [els.aFmtSelect, els.aBitrateSelect, els.aChanSelect, els.aGainSelect].forEach((el) => {
+        el.addEventListener('change', () => { state.aPreset = 'custom'; updateUI(); });
+      });
+      [els.extractFmtSelect, els.extractBitrateSelect, els.extractChanSelect, els.trimCopyToggle, els.gifWidthSelect, els.gifFpsSelect, els.utilActionSelect, els.utilSpeedSelect].forEach((el) => {
+        el.addEventListener('change', updateUI);
+      });
+      els.trimStartInput.addEventListener('input', updateTrimLabel);
+      els.trimEndInput.addEventListener('input', updateTrimLabel);
+
+      function getActivePlayer() {
+        return state.kind === 'video' ? els.previewVideo : els.previewAudio;
+      }
+      els.setStartNowBtn.addEventListener('click', () => {
+        const pl = getActivePlayer();
+        els.trimStartInput.value = (pl.currentTime || 0).toFixed(1);
+        updateTrimLabel();
+      });
+      els.setEndNowBtn.addEventListener('click', () => {
+        const pl = getActivePlayer();
+        els.trimEndInput.value = (pl.currentTime || 0).toFixed(1);
+        updateTrimLabel();
+      });
+
+      els.snapFrameBtn.addEventListener('click', () => {
+        const v = els.previewVideo;
+        if (!v.videoWidth || !v.videoHeight) return;
+        const c = document.createElement('canvas');
+        c.width = v.videoWidth;
+        c.height = v.videoHeight;
+        c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+        c.toBlob((blob) => {
+          if (!blob) return;
+          const u = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = u;
+          a.download = `${state.file.name.replace(/\.[^.]+$/, '')}-frame-${(v.currentTime || 0).toFixed(1)}s.png`;
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(u), 2000);
+        }, 'image/png');
+      });
+
+      function loadFile(file) {
+        hideError();
+        const kind = detectKind(file);
+        if (kind === 'unknown') {
+          showError('Unsupported Media Format', 'Choose an MP4, MOV, WebM, MKV, MP3, WAV, M4A, or OGG file.');
+          return;
+        }
+        if (state.srcUrl) URL.revokeObjectURL(state.srcUrl);
+        if (state.outUrl) URL.revokeObjectURL(state.outUrl);
+        state.file = file;
+        state.kind = kind;
+        state.duration = 0;
+        state.srcUrl = URL.createObjectURL(file);
+        els.trimStartInput.value = '0';
+        els.trimEndInput.value = '0';
+
+        const ext = (file.name.split('.').pop() || kind).toUpperCase().slice(0, 4);
+        els.fileTypeBadge.textContent = ext;
+        els.fileTypeBadge.className = kind === 'video'
+          ? 'w-14 h-14 rounded-xl border bg-indigo-500/15 border-indigo-500/35 text-indigo-300 flex items-center justify-center shrink-0 font-mono font-bold text-xs'
+          : 'w-14 h-14 rounded-xl border bg-emerald-500/15 border-emerald-500/35 text-emerald-300 flex items-center justify-center shrink-0 font-mono font-bold text-xs';
+        els.fileNameDisplay.textContent = file.name;
+        els.fileSizeDisplay.textContent = formatBytes(file.size);
+        els.fileMetaDisplay.textContent = kind === 'video' ? 'Video track' : 'Audio track';
+
+        els.videoPreviewWrap.classList.toggle('hidden', kind !== 'video');
+        els.videoQuickSnapBar.classList.toggle('hidden', kind !== 'video');
+        els.audioPreviewWrap.classList.toggle('hidden', kind !== 'audio');
+
+        if (kind === 'video') {
+          els.previewAudio.src = '';
+          els.previewVideo.src = state.srcUrl;
+          els.previewVideo.onloadedmetadata = () => {
+            state.duration = els.previewVideo.duration || 0;
+            els.fileMetaDisplay.textContent = `${els.previewVideo.videoWidth}×${els.previewVideo.videoHeight} • ${formatTime(state.duration)}`;
+            updateTrimLabel();
+          };
+        } else {
+          els.previewVideo.src = '';
+          els.previewAudio.src = state.srcUrl;
+          els.previewAudio.onloadedmetadata = () => {
+            state.duration = els.previewAudio.duration || 0;
+            els.fileMetaDisplay.textContent = `Audio • ${formatTime(state.duration)}`;
+            updateTrimLabel();
+          };
+        }
+
+        els.dropzoneSection.classList.add('hidden');
+        els.workspaceSection.classList.remove('hidden');
+        els.controlsCard.classList.remove('hidden');
+        els.progressCard.classList.add('hidden');
+        els.resultCard.classList.add('hidden');
+        updateUI();
+      }
+
+      els.fileInput.addEventListener('change', (e) => {
+        if (e.target.files && e.target.files[0]) {
+          loadFile(e.target.files[0]);
+          e.target.value = '';
+        }
+      });
+      ['dragenter', 'dragover'].forEach((ev) => {
+        els.dropzone.addEventListener(ev, (e) => { e.preventDefault(); els.dropzone.classList.add('border-indigo-500', 'bg-slate-900'); });
+      });
+      ['dragleave', 'drop'].forEach((ev) => {
+        els.dropzone.addEventListener(ev, (e) => { e.preventDefault(); els.dropzone.classList.remove('border-indigo-500', 'bg-slate-900'); });
+      });
+      els.dropzone.addEventListener('drop', (e) => {
+        if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0]);
+      });
+      els.changeFileBtn.addEventListener('click', () => {
+        if (state.busy) return;
+        els.workspaceSection.classList.add('hidden');
+        els.dropzoneSection.classList.remove('hidden');
+      });
+      els.reprocessBtn.addEventListener('click', () => {
+        els.resultCard.classList.add('hidden');
+        els.controlsCard.classList.remove('hidden');
+      });
+
+      async function ensureFFmpeg() {
+        if (state.ffmpegLoaded && state.ffmpeg) return state.ffmpeg;
+        const { FFmpeg } = window.FFmpegWASM;
+        const { toBlobURL } = window.FFmpegUtil;
+        const ff = new FFmpeg();
+        ff.on('progress', ({ progress }) => {
+          const pct = Math.max(0, Math.min(100, Math.round((progress || 0) * 100)));
+          els.progressPct.textContent = `${pct}%`;
+          els.progressBar.style.width = `${pct}%`;
+        });
+        ff.on('log', ({ message }) => {
+          if (message) {
+            state.lastLog = message;
+            els.progressLogLine.textContent = message.slice(0, 72);
+          }
+        });
+        els.progressTitle.textContent = 'Loading Local FFmpeg Engine...';
+        els.progressSub.textContent = 'Downloading WebAssembly core (~31 MB, cached by browser)';
+        await ff.load({
+          classWorkerURL: await toBlobURL(`${FFMPEG_BASE}/814.ffmpeg.js`, 'text/javascript'),
+          coreURL: await toBlobURL(`${CORE_BASE}/ffmpeg-core.js`, 'text/javascript'),
+          wasmURL: await toBlobURL(`${CORE_BASE}/ffmpeg-core.wasm`, 'application/wasm')
+        });
+        state.ffmpeg = ff;
+        state.ffmpegLoaded = true;
+        return ff;
+      }
+
+      function buildTrimArgs() {
+        const s = Math.max(0, parseFloat(els.trimStartInput.value) || 0);
+        const e = Math.max(0, parseFloat(els.trimEndInput.value) || 0);
+        const args = [];
+        if (s > 0) args.push('-ss', String(s));
+        if (e > 0 && e > s) args.push('-to', String(e));
+        return args;
+      }
+
+      async function runStudio() {
+        if (!state.file || state.busy) return;
+        hideError();
+        state.busy = true;
+        els.controlsCard.classList.add('hidden');
+        els.resultCard.classList.add('hidden');
+        els.progressCard.classList.remove('hidden');
+        els.progressPct.textContent = '0%';
+        els.progressBar.style.width = '4%';
+        const t0 = performance.now();
+        const timer = setInterval(() => {
+          els.progressElapsed.textContent = `Elapsed: ${((performance.now() - t0) / 1000).toFixed(1)}s`;
+        }, 150);
+
+        try {
+          const ff = await ensureFFmpeg();
+          const { fetchFile } = window.FFmpegUtil;
+          const inExt = (state.file.name.split('.').pop() || 'dat').toLowerCase().replace(/[^a-z0-9]/g, '');
+          const inName = `input.${inExt}`;
+          const base = state.file.name.replace(/\.[^.]+$/, '');
+          await ff.writeFile(inName, await fetchFile(state.file));
+
+          const trimArgs = buildTrimArgs();
+          let outName = 'output.mp4';
+          let downloadName = `${base}-squeezed.mp4`;
+          let outMime = 'video/mp4';
+          let args = [];
+
+          els.progressTitle.textContent = 'Processing Locally in Browser...';
+          els.progressSub.textContent = 'Zero uploads — encoding directly on your CPU';
+
+          if (state.kind === 'video') {
+            if (state.vtool === 'compress') {
+              const res = parseInt(els.vResSelect.value, 10);
+              const fps = parseInt(els.vFpsSelect.value, 10);
+              const crf = els.vCrfSlider.value;
+              const aud = els.vAudioSelect.value;
+              args = [...trimArgs, '-i', inName];
+              const vf = [];
+              if (res > 0) vf.push(`scale=-2:min(${res}\\,ih)`);
+              if (fps > 0) vf.push(`fps=${fps}`);
+              if (vf.length) args.push('-vf', vf.join(','));
+              args.push('-c:v', 'libx264', '-crf', String(crf), '-preset', 'veryfast', '-pix_fmt', 'yuv420p', '-movflags', '+faststart');
+              if (aud === 'mute') args.push('-an');
+              else args.push('-c:a', 'aac', '-b:a', aud);
+              args.push(outName);
+            } else if (state.vtool === 'extract') {
+              const fmt = els.extractFmtSelect.value;
+              const br = els.extractBitrateSelect.value;
+              const ch = els.extractChanSelect.value;
+              outName = `output.${fmt}`;
+              downloadName = `${base}-audio.${fmt}`;
+              outMime = { mp3: 'audio/mpeg', m4a: 'audio/mp4', wav: 'audio/wav', ogg: 'audio/ogg' }[fmt];
+              args = [...trimArgs, '-i', inName, '-vn', '-ac', ch];
+              if (fmt === 'mp3') args.push('-c:a', 'libmp3lame', '-b:a', br);
+              else if (fmt === 'm4a') args.push('-c:a', 'aac', '-b:a', br);
+              else if (fmt === 'ogg') args.push('-c:a', 'libvorbis', '-b:a', br);
+              else args.push('-c:a', 'pcm_s16le');
+              args.push(outName);
+            } else if (state.vtool === 'trim') {
+              downloadName = `${base}-trimmed.mp4`;
+              if (els.trimCopyToggle.checked) {
+                args = [...trimArgs, '-i', inName, '-c', 'copy', '-movflags', '+faststart', outName];
+              } else {
+                args = [...trimArgs, '-i', inName, '-c:v', 'libx264', '-crf', '22', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', outName];
+              }
+            } else if (state.vtool === 'gif') {
+              const gw = els.gifWidthSelect.value;
+              const gfps = els.gifFpsSelect.value;
+              outName = 'output.gif';
+              downloadName = `${base}.gif`;
+              outMime = 'image/gif';
+              args = [...trimArgs, '-i', inName, '-vf', `fps=${gfps},scale=${gw}:-1:flags=lanczos`, outName];
+            } else if (state.vtool === 'utility') {
+              const act = els.utilActionSelect.value;
+              if (act === 'mute') {
+                downloadName = `${base}-muted.mp4`;
+                args = [...trimArgs, '-i', inName, '-c:v', 'copy', '-an', '-movflags', '+faststart', outName];
+              } else if (act === 'speed') {
+                const spd = parseFloat(els.utilSpeedSelect.value);
+                downloadName = `${base}-${spd}x.mp4`;
+                const pts = (1 / spd).toFixed(4);
+                args = [...trimArgs, '-i', inName, '-vf', `setpts=${pts}*PTS`, '-af', `atempo=${spd}`, '-c:v', 'libx264', '-crf', '24', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', outName];
+              } else {
+                const vfMap = { rot90: 'transpose=1', rot270: 'transpose=2', rot180: 'transpose=1,transpose=1', hflip: 'hflip' };
+                downloadName = `${base}-${act}.mp4`;
+                args = [...trimArgs, '-i', inName, '-vf', vfMap[act], '-c:v', 'libx264', '-crf', '23', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', '-c:a', 'copy', '-movflags', '+faststart', outName];
+              }
+            }
+          } else {
+            const fmt = els.aFmtSelect.value;
+            const br = els.aBitrateSelect.value;
+            const ch = els.aChanSelect.value;
+            const gain = els.aGainSelect.value;
+            outName = `output.${fmt}`;
+            downloadName = `${base}-squeezed.${fmt}`;
+            outMime = { mp3: 'audio/mpeg', m4a: 'audio/mp4', wav: 'audio/wav', ogg: 'audio/ogg' }[fmt];
+            args = [...trimArgs, '-i', inName, '-ac', ch];
+            if (gain === 'loudnorm') args.push('-af', 'loudnorm=I=-14:TP=-1.0:LRA=11');
+            else if (gain !== 'none') args.push('-af', `volume=${gain}`);
+            if (fmt === 'mp3') args.push('-c:a', 'libmp3lame', '-b:a', br);
+            else if (fmt === 'm4a') args.push('-c:a', 'aac', '-b:a', br);
+            else if (fmt === 'ogg') args.push('-c:a', 'libvorbis', '-b:a', br);
+            else args.push('-c:a', 'pcm_s16le');
+            args.push(outName);
+          }
+
+          state.lastLog = '';
+          const exitCode = await ff.exec(args);
+          if (exitCode !== 0) {
+            throw new Error(state.lastLog || `FFmpeg exited with code ${exitCode}`);
+          }
+          const data = await ff.readFile(outName);
+          try { await ff.deleteFile(inName); await ff.deleteFile(outName); } catch (_) {}
+
+          const outBlob = new Blob([data.buffer], { type: outMime });
+          if (state.outUrl) URL.revokeObjectURL(state.outUrl);
+          state.outUrl = URL.createObjectURL(outBlob);
+
+          const saved = state.file.size - outBlob.size;
+          const pct = state.file.size > 0 ? ((saved / state.file.size) * 100).toFixed(1) : '0.0';
+          els.resultDuration.textContent = `Processed locally in ${((performance.now() - t0) / 1000).toFixed(1)}s`;
+          els.resOrigSize.textContent = formatBytes(state.file.size);
+          els.resOutSize.textContent = formatBytes(outBlob.size);
+          els.savedBadge.textContent = saved >= 0 ? `-${pct}% Saved (${formatBytes(saved)})` : `+${Math.abs(parseFloat(pct)).toFixed(1)}% Larger`;
+          els.savedBadge.className = saved >= 0
+            ? 'self-start sm:self-center px-4 py-2 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 font-mono font-bold text-sm'
+            : 'self-start sm:self-center px-4 py-2 rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-300 font-mono font-bold text-sm';
+
+          els.downloadBtn.href = state.outUrl;
+          els.downloadBtn.download = downloadName;
+
+          if (outMime.startsWith('video/')) {
+            els.resultMediaPreview.innerHTML = `<video src="${state.outUrl}" controls playsinline class="max-h-[320px] w-full object-contain rounded-lg"></video>`;
+          } else if (outMime.startsWith('audio/')) {
+            els.resultMediaPreview.innerHTML = `<audio src="${state.outUrl}" controls class="w-full"></audio>`;
+          } else {
+            els.resultMediaPreview.innerHTML = `<img src="${state.outUrl}" alt="Output GIF" class="max-h-[320px] rounded-lg object-contain" />`;
+          }
+
+          els.progressCard.classList.add('hidden');
+          els.resultCard.classList.remove('hidden');
+        } catch (err) {
+          els.progressCard.classList.add('hidden');
+          els.controlsCard.classList.remove('hidden');
+          const msg = (err && err.message) ? err.message : (typeof err === 'string' && err ? err : 'Could not encode this media file in browser.');
+          showError('Processing Failed', msg);
+        } finally {
+          clearInterval(timer);
+          state.busy = false;
+        }
+      }
+
+      els.processBtn.addEventListener('click', runStudio);
+      renderPresets();
+    })();
+  </script>
+</body>
+</html>
